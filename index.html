@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Text Refiner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f9fafb;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(229, 231, 235, 1);
+        }
+        textarea {
+            resize: none;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d1d5db;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9ca3af;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col h-screen overflow-hidden">
+
+    <!-- Header -->
+    <header class="h-16 flex items-center px-6 border-b bg-white z-10">
+        <div class="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-600"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h6"/><path d="M9 19h6"/></svg>
+            <h1 class="text-xl font-semibold text-gray-800 tracking-tight">PDF Text Refiner</h1>
+        </div>
+        <div class="ml-auto flex items-center gap-4">
+            <button id="clearBtn" class="text-sm font-medium text-gray-500 hover:text-red-600 transition-colors">Clear All</button>
+            <div id="statusIndicator" class="text-xs px-2 py-1 rounded bg-green-100 text-green-700 hidden">Copied!</div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden p-4 gap-4 bg-gray-50">
+        
+        <!-- Input Section -->
+        <section class="flex-1 flex flex-col min-h-0">
+            <div class="mb-2 flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Raw Input</span>
+                <span id="inputCount" class="text-xs text-gray-400">0 characters</span>
+            </div>
+            <div class="flex-1 glass-panel rounded-xl overflow-hidden flex flex-col">
+                <textarea 
+                    id="rawInput" 
+                    placeholder="Paste your PDF text here..." 
+                    class="w-full h-full p-6 bg-transparent outline-none text-gray-700 leading-relaxed placeholder-gray-300"
+                ></textarea>
+            </div>
+        </section>
+
+        <!-- Output Section -->
+        <section class="flex-1 flex flex-col min-h-0">
+            <div class="mb-2 flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Refined Output</span>
+                <div class="flex gap-2">
+                    <button id="copyBtn" class="flex items-center gap-1.5 px-3 py-1 bg-white border border-gray-200 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-50 hover:border-gray-300 transition-all shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                        Copy Clean Text
+                    </button>
+                </div>
+            </div>
+            <div class="flex-1 glass-panel rounded-xl overflow-hidden flex flex-col bg-white">
+                <div 
+                    id="cleanOutput" 
+                    class="w-full h-full p-6 overflow-y-auto whitespace-pre-wrap text-gray-800 leading-relaxed"
+                ></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Controls Footer -->
+    <footer class="p-4 bg-white border-t flex flex-wrap gap-4 items-center justify-center text-sm text-gray-500">
+        <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="fixHyphens" checked class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+            Join Hyphenated Words
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="fixLineBreaks" checked class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+            Reconstruct Paragraphs
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="removeInvisible" checked class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+            Strip Ghost Characters
+        </label>
+    </footer>
+
+    <script>
+        const rawInput = document.getElementById('rawInput');
+        const cleanOutput = document.getElementById('cleanOutput');
+        const inputCount = document.getElementById('inputCount');
+        const copyBtn = document.getElementById('copyBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const statusIndicator = document.getElementById('statusIndicator');
+
+        // Settings
+        const fixHyphens = document.getElementById('fixHyphens');
+        const fixLineBreaks = document.getElementById('fixLineBreaks');
+        const removeInvisible = document.getElementById('removeInvisible');
+
+        function refineText(text) {
+            if (!text) return "";
+
+            let cleaned = text;
+
+            // 1. Strip Ghost/Non-printable characters (except newlines and tabs)
+            // PDF extraction often leaves behind zero-width spaces or control chars
+            if (removeInvisible.checked) {
+                cleaned = cleaned.replace(/[^\x20-\x7E\n\t\r]/g, '');
+            }
+
+            // 2. Fix hyphenation at line ends (e.g., "infor- \nmation" -> "information")
+            if (fixHyphens.checked) {
+                cleaned = cleaned.replace(/(\w+)-\s*\n\s*(\w+)/g, '$1$2');
+            }
+
+            // 3. Reconstruct fragmented paragraphs
+            // Logic: If a line ends and the next line starts with a lowercase letter, 
+            // it's likely a mid-sentence break caused by PDF column formatting.
+            if (fixLineBreaks.checked) {
+                // Find single newlines followed by a non-capital letter or common punctuation
+                cleaned = cleaned.replace(/([^\n])\n([a-z0-9,;])/g, '$1 $2');
+            }
+
+            // 4. Normalize multiple spaces
+            cleaned = cleaned.replace(/[ \t]+/g, ' ');
+
+            // 5. Clean up leading/trailing whitespace on each line
+            cleaned = cleaned.split('\n').map(line => line.trim()).join('\n');
+
+            // 6. Remove excess empty lines (max 2 consecutive)
+            cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
+
+            return cleaned.trim();
+        }
+
+        function updateOutput() {
+            const val = rawInput.value;
+            inputCount.textContent = `${val.length} characters`;
+            cleanOutput.textContent = refineText(val);
+        }
+
+        rawInput.addEventListener('input', updateOutput);
+        [fixHyphens, fixLineBreaks, removeInvisible].forEach(el => {
+            el.addEventListener('change', updateOutput);
+        });
+
+        copyBtn.addEventListener('click', () => {
+            const text = cleanOutput.textContent;
+            if (!text) return;
+
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+
+            statusIndicator.classList.remove('hidden');
+            setTimeout(() => {
+                statusIndicator.classList.add('hidden');
+            }, 2000);
+        });
+
+        clearBtn.addEventListener('click', () => {
+            rawInput.value = "";
+            updateOutput();
+        });
+    </script>
+</body>
+</html>
